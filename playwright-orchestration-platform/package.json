@@ -1,0 +1,85 @@
+
+{
+  "name": "playwright-orchestration-platform",
+  "version": "1.0.0",
+  "description": "Enterprise-grade Playwright test orchestration platform",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend",
+    "test-engine"
+  ],
+  "scripts": {
+    "install:all": "npm install && npm run install:frontend && npm run install:backend && npm run install:test-engine",
+    "install:frontend": "cd frontend && npm install",
+    "install:backend": "cd backend && npm install",
+    "install:test-engine": "cd test-engine && npm install",
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run start:dev",
+    "dev:test-engine": "cd test-engine && npm run dev",
+    "build": "npm run build:frontend && npm run build:backend && npm run build:test-engine",
+    "build:frontend": "cd frontend && npm run build",
+    "build:backend": "cd backend && npm run build",
+    "build:test-engine": "cd test-engine && npm run build",
+    "test": "npm run test:frontend && npm run test:backend && npm run test:test-engine",
+    "test:frontend": "cd frontend && npm run test",
+    "test:backend": "cd backend && npm run test",
+    "test:test-engine": "cd test-engine && npm run test",
+    "lint": "npm run lint:frontend && npm run lint:backend && npm run lint:test-engine",
+    "lint:frontend": "cd frontend && npm run lint",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:test-engine": "cd test-engine && npm run lint",
+    "docker:build": "docker-compose build",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "deploy:dev": "cd infrastructure && terraform workspace select dev && terraform apply -auto-approve",
+    "deploy:staging": "cd infrastructure && terraform workspace select staging && terraform apply -auto-approve",
+    "deploy:prod": "cd infrastructure && terraform workspace select prod && terraform apply -auto-approve",
+    "migrate:dev": "cd backend && npm run migration:run",
+    "migrate:prod": "cd backend && npm run migration:run:prod",
+    "seed:dev": "cd backend && npm run seed:run",
+    "clean": "npm run clean:frontend && npm run clean:backend && npm run clean:test-engine",
+    "clean:frontend": "cd frontend && rm -rf .next node_modules",
+    "clean:backend": "cd backend && rm -rf dist node_modules",
+    "clean:test-engine": "cd test-engine && rm -rf dist node_modules"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "husky": "^8.0.3",
+    "lint-staged": "^15.2.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/your-org/playwright-orchestration-platform.git"
+  },
+  "keywords": [
+    "playwright",
+    "testing",
+    "automation",
+    "orchestration",
+    "qa",
+    "enterprise"
+  ],
+  "author": "Your Organization",
+  "license": "MIT",
+  "husky": {
+    "hooks": {
+      "pre-commit": "lint-staged"
+    }
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --write"
+    ]
+  }
+}
+

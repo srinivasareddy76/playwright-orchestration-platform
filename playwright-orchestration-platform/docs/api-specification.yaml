@@ -1,0 +1,1774 @@
+
+
+openapi: 3.0.3
+info:
+  title: Playwright Orchestration Platform API
+  description: |
+    Enterprise-grade API for automated testing orchestration using Playwright.
+    
+    This API provides comprehensive functionality for:
+    - User and project management
+    - Test case creation and management
+    - Jira/Xray integration
+    - Test execution orchestration
+    - Reporting and analytics
+    - Secrets management
+    
+    ## Authentication
+    The API uses JWT Bearer tokens for authentication. Include the token in the Authorization header:
+    ```
+    Authorization: Bearer <your-jwt-token>
+    ```
+    
+    ## Rate Limiting
+    API requests are rate-limited to prevent abuse:
+    - 1000 requests per hour for authenticated users
+    - 100 requests per hour for unauthenticated users
+    
+    ## Error Handling
+    The API returns standard HTTP status codes and structured error responses:
+    ```json
+    {
+      "error": {
+        "code": "VALIDATION_ERROR",
+        "message": "Invalid input data",
+        "details": [
+          {
+            "field": "email",
+            "message": "Invalid email format"
+          }
+        ]
+      }
+    }
+    ```
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: api-support@company.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.playwright-orchestration.com/v1
+    description: Production server
+  - url: https://staging-api.playwright-orchestration.com/v1
+    description: Staging server
+  - url: http://localhost:3001/v1
+    description: Development server
+
+security:
+  - BearerAuth: []
+
+paths:
+  # Authentication endpoints
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: User login
+      description: Authenticate user and return JWT token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: user@company.com
+                password:
+                  type: string
+                  format: password
+                  example: securePassword123
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  token:
+                    type: string
+                    example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  refreshToken:
+                    type: string
+                    example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  expiresIn:
+                    type: integer
+                    example: 3600
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Refresh JWT token
+      description: Get a new JWT token using refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  expiresIn:
+                    type: integer
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: User logout
+      description: Invalidate current JWT token
+      responses:
+        '200':
+          description: Logout successful
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # User management endpoints
+  /users:
+    get:
+      tags: [Users]
+      summary: List users
+      description: Get paginated list of users
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          description: Search users by name or email
+          schema:
+            type: string
+        - name: role
+          in: query
+          description: Filter by user role
+          schema:
+            $ref: '#/components/schemas/UserRole'
+      responses:
+        '200':
+          description: Users retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Users]
+      summary: Create user
+      description: Create a new user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get user by ID
+      parameters:
+        - $ref: '#/components/parameters/UserIdParam'
+      responses:
+        '200':
+          description: User retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Users]
+      summary: Update user
+      parameters:
+        - $ref: '#/components/parameters/UserIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: User updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+
+    delete:
+      tags: [Users]
+      summary: Delete user
+      parameters:
+        - $ref: '#/components/parameters/UserIdParam'
+      responses:
+        '204':
+          description: User deleted successfully
+
+  # Project management endpoints
+  /projects:
+    get:
+      tags: [Projects]
+      summary: List projects
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Projects retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Projects]
+      summary: Create project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+      responses:
+        '201':
+          description: Project created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+  /projects/{projectId}:
+    get:
+      tags: [Projects]
+      summary: Get project by ID
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      responses:
+        '200':
+          description: Project retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+    put:
+      tags: [Projects]
+      summary: Update project
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+      responses:
+        '200':
+          description: Project updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+  /projects/{projectId}/applications:
+    get:
+      tags: [Applications]
+      summary: List project applications
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      responses:
+        '200':
+          description: Applications retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Application'
+
+    post:
+      tags: [Applications]
+      summary: Create application
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApplicationRequest'
+      responses:
+        '201':
+          description: Application created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+
+  /applications/{applicationId}/environments:
+    get:
+      tags: [Environments]
+      summary: List application environments
+      parameters:
+        - $ref: '#/components/parameters/ApplicationIdParam'
+      responses:
+        '200':
+          description: Environments retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Environment'
+
+    post:
+      tags: [Environments]
+      summary: Create environment
+      parameters:
+        - $ref: '#/components/parameters/ApplicationIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnvironmentRequest'
+      responses:
+        '201':
+          description: Environment created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+
+  # Jira integration endpoints
+  /projects/{projectId}/jira-connections:
+    get:
+      tags: [Jira Integration]
+      summary: List Jira connections
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      responses:
+        '200':
+          description: Jira connections retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JiraConnection'
+
+    post:
+      tags: [Jira Integration]
+      summary: Create Jira connection
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJiraConnectionRequest'
+      responses:
+        '201':
+          description: Jira connection created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JiraConnection'
+
+  /jira-connections/{connectionId}/sync:
+    post:
+      tags: [Jira Integration]
+      summary: Sync Jira stories
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Sync initiated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Jira sync initiated
+                  syncId:
+                    type: string
+                    format: uuid
+
+  /jira-connections/{connectionId}/stories:
+    get:
+      tags: [Jira Integration]
+      summary: List Jira stories
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Jira stories retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/JiraStory'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  # Test suite management endpoints
+  /projects/{projectId}/test-suites:
+    get:
+      tags: [Test Suites]
+      summary: List test suites
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Test suites retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TestSuite'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Test Suites]
+      summary: Create test suite
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestSuiteRequest'
+      responses:
+        '201':
+          description: Test suite created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuite'
+
+  /test-suites/{suiteId}/test-cases:
+    get:
+      tags: [Test Cases]
+      summary: List test cases
+      parameters:
+        - $ref: '#/components/parameters/TestSuiteIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Test cases retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TestCase'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      tags: [Test Cases]
+      summary: Create test case
+      parameters:
+        - $ref: '#/components/parameters/TestSuiteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestCaseRequest'
+      responses:
+        '201':
+          description: Test case created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCase'
+
+  /test-cases/{testCaseId}/generate:
+    post:
+      tags: [Test Generation]
+      summary: Generate Playwright test
+      description: Generate automated Playwright test from test case
+      parameters:
+        - name: testCaseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateTestRequest'
+      responses:
+        '202':
+          description: Test generation initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Test generation initiated
+                  generationId:
+                    type: string
+                    format: uuid
+
+  /test-cases/{testCaseId}/generated-tests:
+    get:
+      tags: [Test Generation]
+      summary: Get generated tests
+      parameters:
+        - name: testCaseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Generated tests retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GeneratedTest'
+
+  # Test execution endpoints
+  /test-suites/{suiteId}/execute:
+    post:
+      tags: [Test Execution]
+      summary: Execute test suite
+      parameters:
+        - $ref: '#/components/parameters/TestSuiteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteTestSuiteRequest'
+      responses:
+        '202':
+          description: Test execution initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Test execution initiated
+                  executionId:
+                    type: string
+                    format: uuid
+
+  /test-executions:
+    get:
+      tags: [Test Execution]
+      summary: List test executions
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: projectId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ExecutionStatus'
+      responses:
+        '200':
+          description: Test executions retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TestExecution'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /test-executions/{executionId}:
+    get:
+      tags: [Test Execution]
+      summary: Get test execution details
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Test execution retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestExecutionDetails'
+
+  /test-executions/{executionId}/cancel:
+    post:
+      tags: [Test Execution]
+      summary: Cancel test execution
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Test execution cancelled successfully
+
+  /test-executions/{executionId}/results:
+    get:
+      tags: [Test Execution]
+      summary: Get test execution results
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Test results retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TestResult'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  # Reporting endpoints
+  /test-executions/{executionId}/reports:
+    get:
+      tags: [Reports]
+      summary: Get execution reports
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Reports retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExecutionReport'
+
+    post:
+      tags: [Reports]
+      summary: Generate execution report
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reportType:
+                  $ref: '#/components/schemas/ReportType'
+                includeArtifacts:
+                  type: boolean
+                  default: true
+      responses:
+        '202':
+          description: Report generation initiated
+
+  /projects/{projectId}/analytics:
+    get:
+      tags: [Analytics]
+      summary: Get project analytics
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Analytics retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectAnalytics'
+
+  # Secrets management endpoints
+  /projects/{projectId}/secrets:
+    get:
+      tags: [Secrets]
+      summary: List secret references
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      responses:
+        '200':
+          description: Secret references retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SecretReference'
+
+    post:
+      tags: [Secrets]
+      summary: Create secret reference
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecretRequest'
+      responses:
+        '201':
+          description: Secret reference created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretReference'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      description: Page number (1-based)
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    LimitParam:
+      name: limit
+      in: query
+      description: Number of items per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+    UserIdParam:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    ProjectIdParam:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    ApplicationIdParam:
+      name: applicationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    TestSuiteIdParam:
+      name: suiteId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    # User schemas
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        isActive:
+          type: boolean
+        emailVerified:
+          type: boolean
+        lastLoginAt:
+          type: string
+          format: date-time
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserRoleAssignment'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UserRole:
+      type: string
+      enum: [admin, qa_architect, qa_engineer, developer, business_analyst, viewer]
+
+    UserRoleAssignment:
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/UserRole'
+        projectId:
+          type: string
+          format: uuid
+          nullable: true
+        assignedAt:
+          type: string
+          format: date-time
+
+    CreateUserRequest:
+      type: object
+      required: [email, username, firstName, lastName, password]
+      properties:
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 8
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              role:
+                $ref: '#/components/schemas/UserRole'
+              projectId:
+                type: string
+                format: uuid
+                nullable: true
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        isActive:
+          type: boolean
+
+    # Project schemas
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        isActive:
+          type: boolean
+        settings:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateProjectRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+        settings:
+          type: object
+
+    UpdateProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        settings:
+          type: object
+
+    # Application schemas
+    Application:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        baseUrl:
+          type: string
+        applicationType:
+          type: string
+          enum: [web, mobile, api]
+        technologyStack:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateApplicationRequest:
+      type: object
+      required: [name, applicationType]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        baseUrl:
+          type: string
+        applicationType:
+          type: string
+          enum: [web, mobile, api]
+        technologyStack:
+          type: object
+
+    # Environment schemas
+    Environment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        applicationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          enum: [dev, qa, uat, staging, production]
+        url:
+          type: string
+        isActive:
+          type: boolean
+        configuration:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateEnvironmentRequest:
+      type: object
+      required: [name, url]
+      properties:
+        name:
+          type: string
+          enum: [dev, qa, uat, staging, production]
+        url:
+          type: string
+        databaseConfigSecret:
+          type: string
+        credentialsSecret:
+          type: string
+        configuration:
+          type: object
+
+    # Jira integration schemas
+    JiraConnection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        baseUrl:
+          type: string
+        projectKeys:
+          type: array
+          items:
+            type: string
+        isXrayEnabled:
+          type: boolean
+        syncSettings:
+          type: object
+        lastSyncAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateJiraConnectionRequest:
+      type: object
+      required: [name, baseUrl, credentialsSecret, projectKeys]
+      properties:
+        name:
+          type: string
+        baseUrl:
+          type: string
+        credentialsSecret:
+          type: string
+        projectKeys:
+          type: array
+          items:
+            type: string
+        isXrayEnabled:
+          type: boolean
+        syncSettings:
+          type: object
+
+    JiraStory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        jiraKey:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        acceptanceCriteria:
+          type: string
+        storyPoints:
+          type: integer
+        status:
+          type: string
+        assignee:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        components:
+          type: array
+          items:
+            type: string
+        syncedAt:
+          type: string
+          format: date-time
+
+    # Test management schemas
+    TestSuite:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        suiteType:
+          type: string
+          enum: [functional, regression, smoke, integration]
+        tags:
+          type: array
+          items:
+            type: string
+        configuration:
+          type: object
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateTestSuiteRequest:
+      type: object
+      required: [name, suiteType]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        suiteType:
+          type: string
+          enum: [functional, regression, smoke, integration]
+        tags:
+          type: array
+          items:
+            type: string
+        configuration:
+          type: object
+
+    TestCase:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        testSuiteId:
+          type: string
+          format: uuid
+        jiraStoryId:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        description:
+          type: string
+        testType:
+          type: string
+          enum: [happy_path, negative_path, edge_case]
+        priority:
+          type: string
+          enum: [low, medium, high, critical]
+        userStory:
+          type: string
+        acceptanceCriteria:
+          type: string
+        gherkinScenario:
+          type: string
+        manualSteps:
+          type: string
+        expectedResult:
+          type: string
+        testData:
+          type: object
+        tags:
+          type: array
+          items:
+            type: string
+        isAutomated:
+          type: boolean
+        automationStatus:
+          type: string
+          enum: [not_automated, in_progress, automated, maintenance_required]
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateTestCaseRequest:
+      type: object
+      required: [name, testType, priority]
+      properties:
+        jiraStoryId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        testType:
+          type: string
+          enum: [happy_path, negative_path, edge_case]
+        priority:
+          type: string
+          enum: [low, medium, high, critical]
+        userStory:
+          type: string
+        acceptanceCriteria:
+          type: string
+        gherkinScenario:
+          type: string
+        manualSteps:
+          type: string
+        expectedResult:
+          type: string
+        testData:
+          type: object
+        tags:
+          type: array
+          items:
+            type: string
+
+    # Test generation schemas
+    GenerateTestRequest:
+      type: object
+      required: [testFramework]
+      properties:
+        testFramework:
+          type: string
+          enum: [playwright, playwright_cucumber]
+        browserType:
+          type: string
+          enum: [chromium, firefox, webkit]
+        generatePageObjects:
+          type: boolean
+          default: true
+        includeDataDriven:
+          type: boolean
+          default: false
+        configuration:
+          type: object
+
+    GeneratedTest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        testCaseId:
+          type: string
+          format: uuid
+        filePath:
+          type: string
+        testFramework:
+          type: string
+          enum: [playwright, playwright_cucumber]
+        pageObjects:
+          type: object
+        testCode:
+          type: string
+        configuration:
+          type: object
+        generationMetadata:
+          type: object
+        generatedBy:
+          type: string
+          format: uuid
+        generatedAt:
+          type: string
+          format: date-time
+
+    # Test execution schemas
+    ExecuteTestSuiteRequest:
+      type: object
+      required: [environmentId]
+      properties:
+        environmentId:
+          type: string
+          format: uuid
+        executionName:
+          type: string
+        browserType:
+          type: string
+          enum: [chromium, firefox, webkit]
+          default: chromium
+        executionMode:
+          type: string
+          enum: [headed, headless]
+          default: headless
+        parallelWorkers:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 1
+        tagsFilter:
+          type: array
+          items:
+            type: string
+        configuration:
+          type: object
+
+    ExecutionStatus:
+      type: string
+      enum: [queued, running, completed, failed, cancelled]
+
+    TestExecution:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        testSuiteId:
+          type: string
+          format: uuid
+        environmentId:
+          type: string
+          format: uuid
+        executionName:
+          type: string
+        executionType:
+          type: string
+          enum: [manual_trigger, scheduled, ci_cd]
+        browserType:
+          type: string
+          enum: [chromium, firefox, webkit]
+        executionMode:
+          type: string
+          enum: [headed, headless]
+        parallelWorkers:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ExecutionStatus'
+        startedBy:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        totalTests:
+          type: integer
+        passedTests:
+          type: integer
+        failedTests:
+          type: integer
+        skippedTests:
+          type: integer
+        executionDuration:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    TestExecutionDetails:
+      allOf:
+        - $ref: '#/components/schemas/TestExecution'
+        - type: object
+          properties:
+            testSuite:
+              $ref: '#/components/schemas/TestSuite'
+            environment:
+              $ref: '#/components/schemas/Environment'
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/TestResult'
+
+    TestResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        testExecutionId:
+          type: string
+          format: uuid
+        testCaseId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [passed, failed, skipped, timeout]
+        errorMessage:
+          type: string
+        stackTrace:
+          type: string
+        executionDuration:
+          type: integer
+        retryCount:
+          type: integer
+        browserInfo:
+          type: object
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionArtifact'
+
+    ExecutionArtifact:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        artifactType:
+          type: string
+          enum: [screenshot, video, trace, log]
+        filePath:
+          type: string
+        fileSize:
+          type: integer
+        mimeType:
+          type: string
+        metadata:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+
+    # Reporting schemas
+    ReportType:
+      type: string
+      enum: [html, json, pdf, junit]
+
+    ExecutionReport:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        testExecutionId:
+          type: string
+          format: uuid
+        reportType:
+          $ref: '#/components/schemas/ReportType'
+        filePath:
+          type: string
+        fileSize:
+          type: integer
+        generatedAt:
+          type: string
+          format: date-time
+
+    ProjectAnalytics:
+      type: object
+      properties:
+        projectId:
+          type: string
+          format: uuid
+        dateRange:
+          type: object
+          properties:
+            startDate:
+              type: string
+              format: date
+            endDate:
+              type: string
+              format: date
+        summary:
+          type: object
+          properties:
+            totalExecutions:
+              type: integer
+            totalTests:
+              type: integer
+            passRate:
+              type: number
+              format: float
+            avgExecutionTime:
+              type: integer
+        trends:
+          type: object
+          properties:
+            daily:
+              type: array
+              items:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  executions:
+                    type: integer
+                  passRate:
+                    type: number
+        topFailingTests:
+          type: array
+          items:
+            type: object
+            properties:
+              testCaseId:
+                type: string
+                format: uuid
+              testCaseName:
+                type: string
+              failureCount:
+                type: integer
+              failureRate:
+                type: number
+
+    # Secrets schemas
+    SecretReference:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        secretName:
+          type: string
+        secretKey:
+          type: string
+        secretType:
+          type: string
+          enum: [database, jira, application, api_key]
+        description:
+          type: string
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateSecretRequest:
+      type: object
+      required: [secretName, secretKey, secretType, secretValue]
+      properties:
+        secretName:
+          type: string
+        secretKey:
+          type: string
+        secretType:
+          type: string
+          enum: [database, jira, application, api_key]
+        description:
+          type: string
+        secretValue:
+          type: object
+          description: The actual secret data to store in AWS Secrets Manager
+
+    # Common schemas
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+        hasNext:
+          type: boolean
+        hasPrev:
+          type: boolean
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+  responses:
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNAUTHORIZED
+            message: Authentication required
+
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: FORBIDDEN
+            message: Insufficient permissions
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: NOT_FOUND
+            message: Resource not found
+
+    ValidationError:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: VALIDATION_ERROR
+            message: Invalid input data
+            details:
+              - field: email
+                message: Invalid email format
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INTERNAL_ERROR
+            message: An unexpected error occurred
+
+
